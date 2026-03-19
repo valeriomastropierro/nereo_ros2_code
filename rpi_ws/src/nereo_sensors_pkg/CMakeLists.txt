@@ -20,6 +20,16 @@ find_package(geometry_msgs REQUIRED)
 add_executable(imu_pub src/imuPub.cpp)
 add_executable(barometer_pub src/barPub.cpp)
 
+# --- Thruster Publisher ---
+add_executable(thrusterPub src/thrusterPub.cpp)
+target_include_directories(thrusterPub PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>)
+ament_target_dependencies(thrusterPub
+  rclcpp
+  diagnostic_msgs
+)
+
 # barometer libs
 add_library(bar_iic 
   src/barometer_sources/iic.c
@@ -89,6 +99,13 @@ ament_target_dependencies(barometer_pub
 install(TARGETS
   imu_pub
   barometer_pub
+  DESTINATION lib/${PROJECT_NAME}
+)
+
+install(TARGETS
+  barPub
+  imuPub
+  thrusterPub  # <--- AGGIUNGI QUESTA RIGA
   DESTINATION lib/${PROJECT_NAME}
 )
 

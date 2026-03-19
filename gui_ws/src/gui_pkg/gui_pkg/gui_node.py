@@ -118,6 +118,7 @@ class ROS2Node(Node, QObject):
         self.last_frame_time = time.time()
         self.target_fps = 15
         self.last_message_time = None  # Initialize last_message_time
+        self.last_camera_diagnostic_time = None  # Initialize camera diagnostic time
 
         self.data_logged = 0
     
@@ -137,6 +138,10 @@ class ROS2Node(Node, QObject):
         # Create joystick connection check timer
         self.joy_timer = self.create_timer(0.5, self.check_joystick_connection)  # Check every 0.5 seconds
         self.joy_timer.cancel()  # Start with timer cancelled
+
+        # Camera stale timer: if no message received for 2s, set Camera row to STALE
+        self.camera_stale_timer = self.create_timer(2.0, self.check_camera_connection)
+
 
         self.subscription_imu_data = self.create_subscription(
                 Imu,
@@ -170,12 +175,18 @@ class ROS2Node(Node, QObject):
                 'imu_diagnostic',
                 self.imu_diagnostic_callback,
                 PoliciesUtils.sensor_qos)
-
-#        self.subscription_thrust_status = self.create_subscription(
-#                ThrusterStatuses,
-#                'thruster_status',
-#                self.thrust_status_callback,
-#                PoliciesUtils.reliable_qos)
+        
+        self.subscription_thruster_diagnostic = self.create_subscription(
+                DiagnosticArray,
+                'thruster_diagnostic',
+                self.thruster_diagnostic_callback,
+                PoliciesUtils.sensor_qos)
+        
+        self.subscription_camera_diagnostic = self.create_subscription(
+                DiagnosticArray,
+                'camera_diagnostic',
+                self.camera_diagnostic_callback,
+                PoliciesUtils.sensor_qos)
 
         self.subscription_diagnostic_messages = self.create_subscription(
                 DiagnosticArray,
@@ -246,10 +257,37 @@ class ROS2Node(Node, QObject):
     def imu_diagnostic_callback(self, msg: DiagnosticArray) -> None:
         self.handle_diagnostics(msg.status, "IMU", 2)
 
+    def thruster_diagnostic_callback(self, msg: DiagnosticArray) -> None:
+        self.handle_diagnostics(msg.status, "Thrusters", 3)
+
     def diagnostic_messages_callback(self, msg: DiagnosticArray) -> None:
 
         self.handle_diagnostics(msg.status, "Diagnostic MicroROS", 4)
+    
+    def thruster_diagnostic_callback(self, msg: DiagnosticArray) -> None:
+        self.handle_diagnostics(msg.status, "Thrusters", 3)
+    
+    def camera_diagnostic_callback(self, msg: DiagnosticArray) -> None:
+        self.last_camera_diagnostic_time = self.get_clock().now()
+        self.handle_diagnostics(msg.status, "Camera", 0)
 
+    def check_camera_connection(self) -> None:
+        """
+        If no camera_diagnostic message has been received for more than 2 seconds,
+        set the Camera row to STALE in the control panel table.
+        """
+        if self.last_camera_diagnostic_time is None:
+            return
+ 
+        delta_time = self.get_clock().now() - self.last_camera_diagnostic_time
+ 
+        if delta_time > Duration(seconds=2):
+            self.ui.logs["Camera"] = "[STALE] Camera: no diagnostic received\n"
+            self.ui.control_panel_dialog.peripherals_table.setItem(
+                0, 1, QTableWidgetItem("STALE"))
+            self.ui.control_panel_dialog.peripherals_table.item(
+                0, 1).setBackground(self.ui.control_panel_dialog.get_color("STALE"))
+                
     def joystick_callback(self, msg: Joy) -> None:
         self.last_message_time = self.get_clock().now()
         
